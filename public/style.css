@@ -165,3 +165,6 @@ main{position:relative;max-width:1500px;margin:auto;padding:14px 32px 30px}.welc
 #header .passive-indicator{width:32px;min-width:32px;height:47px}
 #header .passive-indicator svg{width:23px;height:23px}
 #header .passive-indicator .cross-mark{top:10px;left:4px}
+
+/* Classic bugs remain included when expansions are selected. */
+#rules-picker:has([data-expansion].chosen) #classic-rules{background:#e0e7cc;border:2px dashed #6b8a57;box-shadow:0 0 5px 1px #6b8a5755}
