@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,actions,apply,moves,carryActions,connected,bot,tileCount,normalizeExpansions} from '../public/engine.js';
+import {initial,actions,apply,blockedMoveReason,moves,carryActions,connected,bot,tileCount,normalizeExpansions} from '../public/engine.js';
 import {COLOURS,NAME_BUGS,randomName} from '../public/names.js';
 import {createTable,joinTable,configure,startTable,moveTable,undoTable,tableView,tickTable,rematchTable} from '../table.mjs';
 function fixture(entries,turn=0){const s=initial(['Fern','Moss'],['M','L','P']);s.turn=turn;s.turns=[4,4];s.reserves[0].Q=0;s.reserves[1].Q=0;for(const[k,type,owner=0,layers=1]of entries)s.board[k]=Array.from({length:layers},(_,i)=>({type:i===layers-1?type:'A',owner,id:`${k}:${i}`}));return s;}
@@ -26,3 +26,17 @@ test('Undo disabled is authoritative and bot does not wait for an undo window',(
 test('Only a host in the lobby can change undo or expansion options',()=>{const r=createTable('TESTTEST','host','Fern',0);assert.throws(()=>configure(r,1,{undoEnabled:false}));assert.throws(()=>configure(r,1,{expansions:['M']}));configure(r,0,{mode:'hotseat',expansions:['M','P']},0);startTable(r,0,{},0);assert.deepEqual(r.state.expansions,['M','P']);assert.throws(()=>configure(r,0,{undoEnabled:false}));assert.throws(()=>configure(r,0,{expansions:[]}));r.state.result=0;rematchTable(r,0,1);assert.deepEqual(r.state.expansions,['M','P']);assert.equal(tileCount(r.state),13);});
 test('A retained timer has no effect in hot-seat or bot games',()=>{for(const mode of['hotseat','bot']){const r=createTable('TESTTEST','host','Fern',0);configure(r,0,{mode,timer:30},0);startTable(r,0,{},0);assert.equal(r.deadline,null);tickTable(r,30000);assert.equal(r.state.ply,0);}});
 test('Random player and bot names use colours and non-game bugs',()=>{for(let i=0;i<20;i++){const name=randomName(),[colour,bug]=name.split(' ');assert(COLOURS.includes(colour));assert(NAME_BUGS.includes(bug));assert(!['Queen','Ant','Firefly','Grasshopper','Beetle','Mosquito','Ladybug','Pillbug'].includes(bug));}const r=createTable('TESTTEST','host','',0);configure(r,0,{mode:'bot'},0);assert.notEqual(r.state.names[0],r.state.names[1]);assert(!r.state.names[1].includes('(bot)'));});
+
+test('Blocked move hints distinguish a hive bridge, queen placement, stun and no copy target',()=>{
+  const bridge=fixture([['0,0','B'],['-1,0','Q'],['1,0','Q',1]]);
+  assert.match(blockedMoveReason(bridge,'0,0'),/split the hive/);
+  bridge.stunnedId=bridge.board['0,0'][0].id;
+  assert.match(blockedMoveReason(bridge,'0,0'),/stunned/);
+  bridge.reserves[0].Q=1;
+  assert.match(blockedMoveReason(bridge,'0,0'),/Place your queen/);
+  const pair=fixture([['0,0','M'],['1,0','M',1]]);
+  assert.match(blockedMoveReason(pair,'0,0'),/no neighboring bug/);
+  assert.equal(blockedMoveReason(pair,'1,0'),null);
+  pair.board['1,0'][0].type='A';
+  assert.equal(blockedMoveReason(pair,'0,0'),null);
+});

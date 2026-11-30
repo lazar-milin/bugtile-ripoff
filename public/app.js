@@ -1,4 +1,4 @@
-import {TYPES,EXPANSIONS,actions,carryActions,top,xy,pressure,tileCount} from './engine.js';
+import {TYPES,EXPANSIONS,actions,blockedMoveReason,carryActions,top,xy,pressure,tileCount} from './engine.js';
 import {LeaveIcon,ScrollIcon,ClockIcon,BotIcon,UndoIcon,InternetIcon,HotseatIcon} from './icons.js';
 import {createFireflyLights} from './fireflies.js';
 const $=id=>document.getElementById(id);
@@ -57,10 +57,19 @@ function guideEntry(type,id='guide'){
 }
 function renderPreviews(){
   const playing=room?.phase==='game',type=playing&&hoverInstructions&&hoveredRule,stack=playing&&state.board[hoveredStack];
-  const layers=stack?.length>1?stack:[],signature=JSON.stringify([type,layers]);
+  const from=playing&&ownTurn()&&selection?.kind==='move'?selection.from:null;
+  const blocked=from?blockedMoveReason(state,from):null;
+  const blockedType=blocked?top(state,from).type:null;
+  const layers=stack?.length>1?stack:[],signature=JSON.stringify([type,layers,blockedType,blocked]);
   if(signature===previewSignature)return;previewSignature=signature;
-  $('hover-rule').hidden=!type;
-  $('hover-rule').innerHTML=type?guideEntry(type,'hover-rule'):'';
+  const rule=$('hover-rule');
+  rule.hidden=!type&&!blocked;
+  if(blocked){
+    const bug=TYPES[blockedType];
+    rule.innerHTML=`<div class="guide-entry"><img src="${artSource(blockedType,'blocked-rule')}" alt=""><span><strong>${bug.name} can’t move</strong>${blocked}</span></div>`;
+  }else{
+    rule.innerHTML=type?guideEntry(type,'hover-rule'):'';
+  }
   $('stack-preview').hidden=!layers.length;
   $('stack-preview').innerHTML=layers.length?`<strong>Stack:</strong><ol class="stack-tiles" aria-label="Bottom to top">${layers.map((piece,i)=>`<li class="stack-piece" style="z-index:${i}" aria-label="${i===0?'Bottom':i===layers.length-1?'Top':'Layer '+(i+1)}: ${esc(state.names[piece.owner])}, ${TYPES[piece.type].name}">${tile(piece,'preview-tile')}</li>`).join('')}</ol>`:'';
 }
@@ -214,8 +223,6 @@ function pickHex(k){
   if(selection?.kind==='carry'&&carryActions(state,selection.via).some(a=>a.from===k)){selection={kind:'carry',via:selection.via,from:k};sound();render();return;}
   const t=top(state,k);
   if(t&&t.owner===state.turn){
-    if(state.reserves[state.turn].Q)return notice('Place your queen before moving your bugs.');
-    if(!actions(state).some(a=>a.type==='move'&&a.from===k)&&!carryActions(state,k).length)return notice('This bug is blocked or holds the hive together.');
     selection=selection?.from===k?null:{kind:'move',from:k};sound();render();
   }else if(!state.ply)notice('Choose a bug from your reserve first.');else{selection=null;render();}
 }
