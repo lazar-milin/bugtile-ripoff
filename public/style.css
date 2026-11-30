@@ -168,3 +168,59 @@ main{position:relative;max-width:1500px;margin:auto;padding:14px 32px 30px}.welc
 
 /* Classic bugs remain included when expansions are selected. */
 #rules-picker:has([data-expansion].chosen) #classic-rules{background:#e0e7cc;border:2px dashed #6b8a57;box-shadow:0 0 5px 1px #6b8a5755}
+
+/* Board cues follow the most recent move and the current stun. */
+#board .move-trail,#board .carry-mark{
+  position:absolute;inset:0;width:100%;height:100%;z-index:3;
+  pointer-events:none;fill:none;
+}
+#board .move-trail polygon{
+  stroke:#8054a3;stroke-width:2;stroke-dasharray:3 3;opacity:.82;
+  vector-effect:non-scaling-stroke;
+}
+#board .hex.trail-origin{pointer-events:none;filter:none}
+#board .trail-origin::before,#board .trail-origin::after{display:none}
+#board .carry-mark path{
+  stroke:#f5d77c;stroke-width:2;stroke-linecap:round;
+  vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 1px #48371c);
+}
+#board .hex:has(>.stack-count){z-index:1}
+#board .hex .stack-count{
+  right:3%;bottom:23%;z-index:6;
+  transform:translate(35%,50%);
+  pointer-events:none;
+}
+.stun-badge{
+  position:absolute;right:12%;bottom:16%;z-index:5;
+  display:grid;place-items:center;width:30%;aspect-ratio:1;
+  max-width:24px;border:1px solid #6a4c94;border-radius:3px;
+  color:#4f3277;background:#e9dafa;pointer-events:none;
+}
+.stun-icon{width:76%;height:76%;fill:currentColor}
+#board.compact-tiles .hex[data-hex] .tile-letter{
+  top:29%;width:65%;font-size:calc(var(--size)*.38);
+  text-shadow:0 0 2px #e8efd6,0 0 4px #e8efd6;
+}
+#board.compact-tiles .hex.dark .tile-letter{
+  text-shadow:0 0 2px #24442e,0 0 4px #24442e;
+}
+#board.compact-tiles .bug-art{opacity:.24}
+#board.compact-tiles .stack-count{font-size:calc(var(--size)*.19);padding:0 2px}
+
+.lobby-lineup{
+  margin-top:16px;padding:12px;background:#f6edda;
+  border:1px solid #c6b38b;border-radius:4px;
+}
+.lobby-lineup h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#lineup-count{font-size:10px;color:#786647}
+#lineup-bugs{display:flex;flex-wrap:wrap;gap:10px 16px}
+#lineup-bugs .reserve-bug{flex:0 0 auto;min-width:0}
+#lineup-bugs .mini{--tile-width:64px;--stack-step:9px;height:74px;margin:0}
+#lineup-bugs .mini .hex{height:100%}
+@media(max-width:650px){
+  #lineup-bugs{gap:8px 12px}
+  #lineup-bugs .mini{--tile-width:52px;--stack-step:8px;height:60px}
+}
+.lineup-rule-space{min-height:68px;padding-top:6px}
+#lineup-rule{padding:6px 10px}
+#lineup-rule img{width:36px;height:36px;flex-basis:36px}

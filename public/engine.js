@@ -90,7 +90,7 @@ export function blockedMoveReason(s,from){
  const piece=top(s,from);
  if(s.result!==null||!piece||piece.owner!==s.turn||moves(s,from).length)return null;
  if(s.reserves[s.turn].Q)return 'Place your queen before moving bugs already in the hive.';
- if(piece.id===s.stunnedId)return 'It was carried last turn and is stunned for this turn.';
+ if(piece.id===s.stunnedId)return 'It was carried last turn. It cannot move, use a carry ability, or be carried this turn.';
  if(!connected(lifted(s,from)))return 'Moving it would split the hive into two groups.';
  if(piece.type==='M'&&!mosquitoTypes(s,from).length)return 'It has no neighboring bug it can copy.';
  return 'It has no legal destination from this spot.';

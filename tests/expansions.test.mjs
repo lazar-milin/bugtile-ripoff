@@ -31,7 +31,7 @@ test('Blocked move hints distinguish a hive bridge, queen placement, stun and no
   const bridge=fixture([['0,0','B'],['-1,0','Q'],['1,0','Q',1]]);
   assert.match(blockedMoveReason(bridge,'0,0'),/split the hive/);
   bridge.stunnedId=bridge.board['0,0'][0].id;
-  assert.match(blockedMoveReason(bridge,'0,0'),/stunned/);
+  assert.match(blockedMoveReason(bridge,'0,0'),/cannot move, use a carry ability, or be carried/);
   bridge.reserves[0].Q=1;
   assert.match(blockedMoveReason(bridge,'0,0'),/Place your queen/);
   const pair=fixture([['0,0','M'],['1,0','M',1]]);

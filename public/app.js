@@ -11,6 +11,9 @@ const legalSVG='<svg class="legal-outline" viewBox="0 0 102 116" aria-hidden="tr
 const speciesSVG='<svg class="species-outline" viewBox="0 0 102 116" aria-hidden="true"><path d="M65 20 92 35v46l-41 23-41-23V35l27-15"/></svg>';
 const surroundSVG=filled=>`<svg class="surround-hex ${filled?'filled':''}" viewBox="0 0 14 16" aria-hidden="true"><polygon points="7,1 13,4.5 13,11.5 7,15 1,11.5 1,4.5"/></svg>`;
 const glowSVG='<svg class="tile-glow" viewBox="0 0 102 116" aria-hidden="true"><polygon points="51,0 102,29 102,87 51,116 0,87 0,29"/></svg>';
+const trailSVG='<svg class="move-trail" viewBox="0 0 102 116" aria-hidden="true"><polygon points="51,5 97,31 97,85 51,111 5,85 5,31"/></svg>';
+const stunSVG='<svg class="stun-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h5L9 6h5L5 15l2-6H2z"/></svg>';
+const carryMark='<svg class="carry-mark" viewBox="0 0 102 116" aria-hidden="true"><path d="M12 48V36l14-8m50 0 14 8v12M12 68v12l14 8m50 0 14-8V68"/></svg>';
 const fireflies=createFireflyLights({onChange:(id,src)=>{
   for(const node of document.querySelectorAll('[data-firefly]'))if(node.dataset.firefly===id){
     if(node.tagName==='IMG')node.src=src;else node.style.backgroundImage=`url('${src}')`;
@@ -55,6 +58,32 @@ function guideEntry(type,id='guide'){
   const bug=TYPES[type];
   return `<div class="guide-entry"><img ${lightAttribute(type,id)} src="${artSource(type,id)}" alt=""><span><strong>${bug.name}</strong>${bug.hint}</span></div>`;
 }
+function renderLineup(expansions){
+  const lineup=$('lineup-bugs'),key=expansions.join(',');
+  if(lineup.dataset.expansions===key)return;
+  lineup.dataset.expansions=key;
+  const included=Object.entries(TYPES).filter(([type])=>!EXPANSIONS.includes(type)||expansions.includes(type));
+  $('lineup-count').textContent=`${included.reduce((sum,[,bug])=>sum+bug.count,0)} tiles per player`;
+  lineup.innerHTML=included.map(([type,bug])=>`<button type="button" class="reserve-bug" data-lineup-bug="${type}" aria-label="${bug.name}, ${bug.count} per player">${reserveStack(type,0,bug.count,false)}</button>`).join('');
+  showLineupRule(null);
+}
+function showLineupRule(button){
+  const rule=$('lineup-rule'),type=button?.dataset.lineupBug;
+  rule.hidden=!type;
+  rule.innerHTML=type?guideEntry(type,'lineup-rule'):'';
+}
+const lineup=$('lineup-bugs');
+lineup.addEventListener('pointerover',e=>{
+  if(e.pointerType==='touch')return;
+  showLineupRule(e.target.closest('[data-lineup-bug]')||lineup.querySelector('button:focus-visible'));
+});
+lineup.addEventListener('pointerleave',e=>{
+  if(e.pointerType!=='touch')showLineupRule(lineup.querySelector('button:focus-visible'));
+});
+lineup.addEventListener('focusin',e=>{
+  if(e.target.matches('button:focus-visible'))showLineupRule(e.target);
+});
+lineup.addEventListener('focusout',()=>showLineupRule(lineup.querySelector('button:hover')));
 function renderPreviews(){
   const playing=room?.phase==='game',type=playing&&hoverInstructions&&hoveredRule,stack=playing&&state.board[hoveredStack];
   const from=playing&&ownTurn()&&selection?.kind==='move'?selection.from:null;
@@ -87,6 +116,7 @@ function reserveStack(type,owner,count,selected){
 }
 function boardPoints(){
   const keys=new Set([...Object.keys(state.board),...candidates().map(a=>a.to)]);if(!keys.size)keys.add('0,0');
+  if(state.last?.from)keys.add(state.last.from);
   return [...keys].map(k=>{const[q,r]=xy(k);return [100.459*(q+r/2),87*r];});
 }
 function bounds(){const pts=boardPoints(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return {left:Math.min(...xs)-53,right:Math.max(...xs)+53,top:Math.min(...ys)-60,bottom:Math.max(...ys)+60};}
@@ -107,13 +137,17 @@ function contain(){
 function drawBoard(){
   if(!room||room.phase!=='game')return;contain();
   const board=$('board'),w=board.clientWidth,h=board.clientHeight,targets=new Set(candidates().map(a=>a.to));let html='';
+  board.classList.toggle('compact-tiles',102*zoom<48);
+  const last=state.last;
   const position=k=>{const[q,r]=xy(k);return `left:${w/2+pan.x+100.459*(q+r/2)*zoom}px;top:${h/2+pan.y+87*r*zoom}px;width:${102*zoom}px;height:${116*zoom}px;--size:${102*zoom}px;`;};
   if(!Object.keys(state.board).length)targets.add('0,0');
+  if(last?.from&&!state.board[last.from])html+=`<span class="hex trail-origin" style="${position(last.from)}" aria-hidden="true">${trailSVG}</span>`;
   for(const k of targets)if(!state.board[k])html+=`<button class="hex target" data-to="${k}" style="${position(k)}" aria-label="${state.ply===0?'Starting hex':'Legal destination'} ${k}">${legalSVG}</button>`;
   for(const[k,stack]of Object.entries(state.board)){
     const carrySource=selection?.kind==='carry'&&!selection.from&&carryActions(state,selection.via).some(a=>a.from===k);
     const t=stack.at(-1),css=`${t.owner?'dark':''} ${selection?.from===k||selection?.via===k?'selected':''} ${state.last?.to===k?'last':''} ${targets.has(k)||carrySource?'target':''}`;
-    html+=`<button class="hex ${css}" data-hex="${k}" style="${position(k)}--bug:${TYPES[t.type].color}" aria-label="${esc(state.names[t.owner])} ${TYPES[t.type].name} at ${k}${stack.length>1?', stack of '+stack.length:''}">${speciesSVG}${glowSVG}<span class="tile-letter">${t.type}</span><span class="bug-art" ${lightAttribute(t.type,t.id)} style="background-image:url('${artSource(t.type,t.id)}')"></span>${stack.length>1?`<span class="stack-count">×${stack.length}</span>`:''}${targets.has(k)||carrySource?legalSVG:''}</button>`;
+    const stunned=t.id===state.stunnedId;
+    html+=`<button class="hex ${css}" data-hex="${k}" style="${position(k)}--bug:${TYPES[t.type].color}" aria-label="${esc(state.names[t.owner])} ${TYPES[t.type].name} at ${k}${stack.length>1?', stack of '+stack.length:''}${stunned?', stunned':''}">${speciesSVG}${glowSVG}<span class="tile-letter">${t.type}</span><span class="bug-art" ${lightAttribute(t.type,t.id)} style="background-image:url('${artSource(t.type,t.id)}')"></span>${stack.length>1?`<span class="stack-count">×${stack.length}</span>`:''}${last?.from===k?trailSVG:''}${last?.via===k?carryMark:''}${stunned?`<span class="stun-badge" title="Stunned for this turn">${stunSVG}</span>`:''}${targets.has(k)||carrySource?legalSVG:''}</button>`;
   }
   board.innerHTML=html;$('first-hint').hidden=state.ply!==0;renderPreviews();
 }
@@ -169,7 +203,7 @@ function render(){
   $('score-meta').textContent=`Round ${room.round} · ${room.draws} ${room.draws===1?'draw':'draws'}`;
   $('scores').innerHTML=state.names.map((n,i)=>`<li><span>${i===room.host?hostGem:room.mode==='bot'?BotIcon:''}${esc(n)}</span><strong>${room.wins[i]} ${room.wins[i]===1?'win':'wins'}</strong></li>`).join('');
   $('log').innerHTML=state.log.length?state.log.map((line,i)=>`<li><span class="log-seq">${i+1}.</span>${esc(line)}</li>`).join(''):'<li>No moves yet.</li>';
-  if(!game){updateClocks();updateHeaderLayout();return;}
+  if(!game){renderLineup(room.expansions);updateClocks();updateHeaderLayout();return;}
   const ended=state.result!==null,p=state.turn,forced=state.turns[p]>=3&&state.reserves[p].Q;
   $('turn-title').textContent=ended?(state.result==='draw'?'A draw.':`${state.names[state.result]} wins!`):room.mode==='bot'&&p!==room.host?`${state.names[p]} is thinking…`:`${state.names[p]}’s turn`;
   $('turn-hint').textContent=ended?'The result has been added to the table scoreboard.':forced?'Your fourth turn: place your queen.':state.reserves[p].Q?'Place a bug. Your queen must arrive by your fourth turn.':'Place a bug from your reserve, or select one in the hive to move.';
