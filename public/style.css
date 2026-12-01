@@ -184,11 +184,18 @@ main{position:relative;max-width:1500px;margin:auto;padding:14px 32px 30px}.welc
   stroke:#f5d77c;stroke-width:2;stroke-linecap:round;
   vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 1px #48371c);
 }
-#board .hex:has(>.stack-count){z-index:1}
-#board .hex .stack-count{
-  right:3%;bottom:23%;z-index:6;
-  transform:translate(35%,50%);
+.stack-badge-anchor{
+  position:absolute;transform:translate(-50%,-50%);z-index:1;
   pointer-events:none;
+}
+#board .stack-count{
+  position:absolute;right:3%;bottom:23%;transform:translate(35%,50%);
+  pointer-events:auto;white-space:nowrap;color:#fff9e3;background:#75684a;
+  border:1px solid #f8edcf;box-shadow:none;padding:2px 4px;font-size:11px;
+}
+#board .stack-count::after{content:'';position:absolute;inset:-7px}
+#board .stack-count:hover,#board .stack-count[aria-expanded="true"]{
+  color:#fff9e3;background:#674587;border-color:#f8edcf;
 }
 .stun-badge{
   position:absolute;right:12%;bottom:16%;z-index:5;
@@ -224,3 +231,24 @@ main{position:relative;max-width:1500px;margin:auto;padding:14px 32px 30px}.welc
 .lineup-rule-space{min-height:68px;padding-top:6px}
 #lineup-rule{padding:6px 10px}
 #lineup-rule img{width:36px;height:36px;flex-basis:36px}
+
+.placement-blocked:not(.selected){opacity:.45}
+.turn-progress{
+  --timer-fill:#444;
+  position:absolute;top:calc(100% + 7px);left:-2px;
+  appearance:none;display:block;width:calc(100% + 4px);height:4px;margin:0;
+  border:0;border-radius:3px;overflow:hidden;background:#4443;pointer-events:none;
+}
+.turn-progress.urgent{--timer-fill:#ba3f36}
+.turn-progress::-webkit-progress-bar{background:transparent}
+.turn-progress::-webkit-progress-value{background:var(--timer-fill)}
+.turn-progress::-moz-progress-bar{background:var(--timer-fill)}
+#rematch-votes{
+  list-style:none;margin:0;padding:5px 8px;font-size:10px;
+  border:1px solid #c6b38b;border-radius:3px;background:#f8f0dd;
+  min-width:150px;max-width:100%;
+}
+#rematch-votes li{display:flex;justify-content:space-between;gap:8px;margin:3px 0}
+#rematch-votes li span{overflow-wrap:anywhere}
+#rematch-votes strong{color:#806a4b;white-space:nowrap}
+#rematch-votes .ready strong{color:#426735}
