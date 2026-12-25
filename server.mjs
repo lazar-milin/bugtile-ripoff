@@ -49,7 +49,8 @@ export const server=http.createServer(async(req,res)=>{try{
       const next=token();joinTable(r,next,data.name);return send(res,200,{...tableView(r,next),token:next});
     }
     if(you<0)return send(res,403,{error:unseated});
-    r.updated=Date.now();tickTable(r);
+    // A request settles an expired turn timer here. Bot moves are left to the ticker, which rations them.
+    r.updated=Date.now();tickTable(r,Date.now(),false);
     if(req.method==='GET'&&endpoint==='state'){
       // ?since=<version> waits until the table is newer than the client's copy, or until config.longPollMs passes.
       if(url.searchParams.get('since')!==String(r.version))return send(res,200,tableView(r,t));

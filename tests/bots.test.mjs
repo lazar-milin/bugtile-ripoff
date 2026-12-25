@@ -75,27 +75,35 @@ test('The host picks the bot level in the lobby and the table plays at it',()=>{
   configure(online,0,{botLevel:'hard'},0);assert.equal(online.mode,'online');
 });
 function botTable(code,level){const r=createTable(code,'host','Fern',0);configure(r,0,{mode:'bot',botLevel:level,undoEnabled:false},0);startTable(r,0,{},0);moveTable(r,0,{type:'place',bug:G,to:'0,0'},r.version,100);return r;}
-test('Bots share one thinking allowance, and an empty one still gets a move at once',()=>{
+test('Bots share one thinking allowance: an empty one makes them wait until it has filled up',()=>{
   const saved={...botLimits};
   try{
     Object.assign(botLimits,{left:0,at:1000});
-    const hurried=botTable('FAST','hard'),started=performance.now();
-    tickTable(hurried,1000);
-    assert.equal(hurried.state.ply,2);assert(performance.now()-started<200,'a bot with no time left must not think');assert.equal(botLimits.left,0);
-    // Time that passes refills the allowance at the bots' share, up to the reserve, and thinking spends it.
-    const rested=botTable('SLOW','easy');
-    tickTable(rested,2000);
-    assert.equal(rested.state.ply,2);assert(botLimits.left>0&&botLimits.left<=1000*botLimits.share);
+    const r=botTable('WAIT','hard');
+    assert.equal(tickTable(r,1000),false);assert.equal(r.state.ply,1,'no thinking time left');assert.equal(r.botAt,650);
+    // 200 ms later the bots have earned 200 ms times their share, and the move spends some of it.
+    assert.equal(tickTable(r,1200),true);assert.equal(r.state.ply,2);assert(botLimits.left<200*botLimits.share);
+    // A move that takes longer than what was left leaves a debt, and the next bot waits for it to be repaid.
+    Object.assign(botLimits,{left:-50,at:2000});
+    const next=botTable('NEXT','easy');
+    assert.equal(tickTable(next,2100),false);assert.equal(tickTable(next,2100+60/botLimits.share),true);
     Object.assign(botLimits,{left:0,at:0});tickTable(botTable('LONG','easy'),1e9);assert(botLimits.left<=botLimits.reserve);
   }finally{Object.assign(botLimits,saved);}
 });
-test('Once a tick has spent its thinking time, the other bots wait for the next tick',()=>{
+test('In one tick the bot that has waited longest moves first, and the others wait once its time is spent',()=>{
   const saved={...botLimits};
   try{
-    botLimits.tick=0;
-    const rooms=new Map([['ONE',botTable('ONE','easy')],['TWO',botTable('TWO','easy')],['THREE',botTable('THREE','easy')]]),moved=()=>[...rooms.values()].filter(r=>r.state.ply===2).length;
-    tickTables(rooms,1000);assert.equal(moved(),1);
-    tickTables(rooms,1200);assert.equal(moved(),2);
-    botLimits.tick=saved.tick;tickTables(rooms,1400);assert.equal(moved(),3);
+    Object.assign(botLimits,{tick:0,left:saved.reserve,at:null});
+    const rooms=new Map([['ONE',botTable('ONE','easy')],['TWO',botTable('TWO','easy')],['THREE',botTable('THREE','easy')]]);
+    rooms.get('ONE').botAt=900;rooms.get('TWO').botAt=700;rooms.get('THREE').botAt=800;
+    const moved=()=>[...rooms].filter(([,r])=>r.state.ply===2).map(([code])=>code);
+    tickTables(rooms,1000);assert.deepEqual(moved(),['TWO']);
+    tickTables(rooms,1200);assert.deepEqual(moved(),['TWO','THREE']);
+    botLimits.tick=saved.tick;tickTables(rooms,1400);assert.deepEqual(moved(),['ONE','TWO','THREE']);
   }finally{Object.assign(botLimits,saved);}
+});
+test('A request never makes a bot think: only the ticker moves bots',()=>{
+  const r=botTable('REQ','medium');
+  assert.equal(tickTable(r,5000,false),false);assert.equal(r.state.ply,1);assert.equal(r.botAt,650);
+  assert.equal(tickTable(r,5000),true);assert.equal(r.state.ply,2);
 });
