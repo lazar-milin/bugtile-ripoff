@@ -122,8 +122,10 @@ function look(s,depth,alpha,beta,plan,clock){
   }
   return best;
 }
-// One action for the player to move. random and now can be replaced in tests; budget overrides the level's time.
-export function bot(s,level='medium',{random=Math.random,now=Date.now,budget}={}){
+// One action for the player to move. random and now can be replaced in tests; budget overrides the level's time,
+// and limit cuts it short when the server has less to spare. With no time at all a bot still answers, from what
+// it sees one or two actions ahead.
+export function bot(s,level='medium',{random=Math.random,now=Date.now,budget,limit=Infinity}={}){
   const plan=PLANS[level]||PLANS.medium,me=s.turn;let roots=replies(s);
   // Opening habit: the first bug out is not the queen, who would get hemmed in by her own colony, and not a
   // far-ranging bug, which is worth more once it can run around the hive.
@@ -136,7 +138,7 @@ export function bot(s,level='medium',{random=Math.random,now=Date.now,budget}={}
     return c.seen>=2?0:c.seen?v/2:v;
   };
   let scores=roots.map(c=>settle(c,c.v));
-  const margin=3*plan.spread,clock={now,until:now()+(budget??plan.budget)};
+  const margin=3*plan.spread,clock={now,until:now()+Math.min(budget??plan.budget,limit)};
   for(let depth=2;depth<=plan.depth;depth++){
     // Most promising first, so a search that runs out of time has at least looked into the best move so far.
     const order=[...roots.keys()].sort((i,j)=>scores[j]-scores[i]).slice(0,depth>2&&plan.roots||roots.length);

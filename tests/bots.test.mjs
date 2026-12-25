@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,actions,apply,advance,connected,pressure,TYPES,QUEEN,EXPANSIONS} from '../public/engine.js';
 import {bot,evaluate,LEVELS} from '../bot.mjs';
-import {createTable,configure,startTable,moveTable,tableView,tickTable,joinTable} from '../table.mjs';
+import {createTable,configure,startTable,moveTable,tableView,tickTable,tickTables,joinTable,botLimits} from '../table.mjs';
 const [Q,A,B,G]=Object.keys(TYPES);
 // Tests give every move a short time limit so the suite stays quick; the levels keep their own in play.
 const quick={budget:15};
@@ -73,4 +73,29 @@ test('The host picks the bot level in the lobby and the table plays at it',()=>{
   assert.equal(r.state.ply,2);assert.match(r.state.log[1],/ · bot$/);assert.equal(r.botLevel,'easy');
   const online=createTable('NET','host','Fern',0);joinTable(online,'guest','Moss',0);
   configure(online,0,{botLevel:'hard'},0);assert.equal(online.mode,'online');
+});
+function botTable(code,level){const r=createTable(code,'host','Fern',0);configure(r,0,{mode:'bot',botLevel:level,undoEnabled:false},0);startTable(r,0,{},0);moveTable(r,0,{type:'place',bug:G,to:'0,0'},r.version,100);return r;}
+test('Bots share one thinking allowance, and an empty one still gets a move at once',()=>{
+  const saved={...botLimits};
+  try{
+    Object.assign(botLimits,{left:0,at:1000});
+    const hurried=botTable('FAST','hard'),started=performance.now();
+    tickTable(hurried,1000);
+    assert.equal(hurried.state.ply,2);assert(performance.now()-started<200,'a bot with no time left must not think');assert.equal(botLimits.left,0);
+    // Time that passes refills the allowance at the bots' share, up to the reserve, and thinking spends it.
+    const rested=botTable('SLOW','easy');
+    tickTable(rested,2000);
+    assert.equal(rested.state.ply,2);assert(botLimits.left>0&&botLimits.left<=1000*botLimits.share);
+    Object.assign(botLimits,{left:0,at:0});tickTable(botTable('LONG','easy'),1e9);assert(botLimits.left<=botLimits.reserve);
+  }finally{Object.assign(botLimits,saved);}
+});
+test('Once a tick has spent its thinking time, the other bots wait for the next tick',()=>{
+  const saved={...botLimits};
+  try{
+    botLimits.tick=0;
+    const rooms=new Map([['ONE',botTable('ONE','easy')],['TWO',botTable('TWO','easy')],['THREE',botTable('THREE','easy')]]),moved=()=>[...rooms.values()].filter(r=>r.state.ply===2).length;
+    tickTables(rooms,1000);assert.equal(moved(),1);
+    tickTables(rooms,1200);assert.equal(moved(),2);
+    botLimits.tick=saved.tick;tickTables(rooms,1400);assert.equal(moved(),3);
+  }finally{Object.assign(botLimits,saved);}
 });

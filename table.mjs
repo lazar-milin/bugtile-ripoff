@@ -3,6 +3,18 @@ import {bot, LEVELS} from './bot.mjs';
 import {randomName} from './public/names.js';
 
 const clean=(name,fallback)=>String(name||'').trim().slice(0,24)||fallback;
+// The bots think on the server's one thread, so their thinking is rationed to keep every table answering.
+// All bots together earn `share` of the time that passes, saved up to `reserve` milliseconds; `left` is what
+// they have now. A bot whose turn comes when nothing is left still moves at once, on what it sees at a glance.
+// Within one tick, once a bot has moved and `tick` milliseconds are spent, the other bots wait for the next.
+export const botLimits={share:.35,reserve:700,tick:250,left:700,at:null};
+function botMove(r,now){
+  if(botLimits.at!==null&&now>botLimits.at)botLimits.left=Math.min(botLimits.reserve,botLimits.left+(now-botLimits.at)*botLimits.share);
+  botLimits.at=now;
+  const started=performance.now(),action=bot(r.state,r.botLevel,{limit:botLimits.left});
+  botLimits.left=Math.max(0,botLimits.left-(performance.now()-started));
+  return action;
+}
 export function createTable(code,token,name,now=Date.now()) {
   return {code,tokens:[token,null],host:0,mode:'online',phase:'lobby',botLevel:'medium',state:initial([clean(name,randomName()),'Waiting for a player']),version:0,timer:0,undoEnabled:true,expansions:[],deadline:null,botAt:null,undo:null,wins:[0,0],draws:0,round:1,rematch:[],updated:now};
 }
@@ -74,16 +86,19 @@ export function leaveTable(r,you,now=Date.now()) {
   if(r.host===you)r.host=1-you;
   r.phase='lobby';r.mode='online';r.state=initial(r.state.names,r.expansions);r.version++;r.updated=now;return true;
 }
-export function tickTable(r,now=Date.now()) {
-  if(r.phase!=='game'||r.state.result!==null)return;
-  if(r.botAt&&now>=r.botAt){const a=bot(r.state,r.botLevel);moveTable(r,1-r.host,a,r.version,now,true);}
-  else if(r.deadline&&now>=r.deadline){const legal=actions(r.state);moveTable(r,r.state.turn,legal[Math.floor(Math.random()*legal.length)],r.version,now,true);}
+// Returns true when a bot moved. With mayThink false a bot whose turn is due waits for a later call.
+export function tickTable(r,now=Date.now(),mayThink=true) {
+  if(r.phase!=='game'||r.state.result!==null)return false;
+  if(r.botAt&&now>=r.botAt){if(!mayThink)return false;moveTable(r,1-r.host,botMove(r,now),r.version,now,true);return true;}
+  if(r.deadline&&now>=r.deadline){const legal=actions(r.state);moveTable(r,r.state.turn,legal[Math.floor(Math.random()*legal.length)],r.version,now,true);}
+  return false;
 }
 // Advances every table and expires idle ones: unstarted lobbies after ten minutes, games after a day.
 // A table whose automatic move fails is logged and disarmed so one bad table cannot stop the others.
 export function tickTables(rooms,now=Date.now(),{expireMs=86400000,idleLobbyMs=600000,log=console.error}={}) {
+  const started=performance.now();let moved=false;
   for(const[code,r]of rooms){
     if(now-r.updated>(r.phase==='lobby'?idleLobbyMs:expireMs)){rooms.delete(code);continue;}
-    try{tickTable(r,now);}catch(e){log(`Table ${code} stopped its automatic move:`,e);r.botAt=null;r.deadline=null;}
+    try{if(tickTable(r,now,!moved||performance.now()-started<botLimits.tick))moved=true;}catch(e){log(`Table ${code} stopped its automatic move:`,e);r.botAt=null;r.deadline=null;}
   }
 }
