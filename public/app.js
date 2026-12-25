@@ -1,4 +1,4 @@
-import {TYPES,EXPANSIONS,actions,blockedMoveReason,carryActions,placements,top,xy,pressure,tileCount} from './engine.js';
+import {TYPES,QUEEN,EXPANSIONS,actions,blockedMoveReason,carryActions,placements,top,xy,pressure,tileCount} from './engine.js';
 import {LeaveIcon,ScrollIcon,ClockIcon,BotIcon,UndoIcon,InternetIcon,HotseatIcon} from './icons.js';
 import {createFireflyLights} from './fireflies.js';
 const $=id=>document.getElementById(id);
@@ -20,9 +20,11 @@ const fireflies=createFireflyLights({onChange:(id,src)=>{
     if(node.tagName==='IMG')node.src=src;else node.style.backgroundImage=`url('${src}')`;
   }
 }});
-for(const src of ['/art/F.svg','/art/F-lit.svg']){const preload=new Image();preload.src=src;}
-const artSource=(type,id)=>type==='F'?fireflies.src(id):`/art/${type}.svg`;
-const lightAttribute=(type,id)=>type==='F'?`data-firefly="${esc(id)}"`:'';
+// A type with a second, lit frame of artwork glows: each of its tiles switches between the two on its own.
+for(const type of Object.values(TYPES))if(type.lit)for(const src of [type.art,type.lit]){const preload=new Image();preload.src=src;}
+const artSource=(type,id)=>TYPES[type].lit?fireflies.src(id,[TYPES[type].art,TYPES[type].lit]):TYPES[type].art;
+const lightAttribute=(type,id)=>TYPES[type].lit?`data-firefly="${esc(id)}"`:'';
+const levelNames={easy:'Easy',medium:'Medium',hard:'Hard'};
 function updateHeaderLayout(){
   const header=$('header');
   if(!room){header.classList.remove('compact-header');return;}
@@ -53,7 +55,7 @@ function candidates(){
 }
 function tile(t,classes=''){
   const id=t.id||`reserve-${t.owner}-${t.type}`;
-  return `<span class="hex ${t.owner?'dark':''} ${classes}" style="--bug:${TYPES[t.type].color}">${speciesSVG}${glowSVG}<span class="tile-letter">${t.type}</span><img ${lightAttribute(t.type,id)} src="${artSource(t.type,id)}" alt=""></span>`;
+  return `<span class="hex ${t.owner?'dark':''} ${classes}" style="--bug:${TYPES[t.type].color}">${speciesSVG}${glowSVG}<span class="tile-letter">${TYPES[t.type].letter}</span><img ${lightAttribute(t.type,id)} src="${artSource(t.type,id)}" alt=""></span>`;
 }
 function guideEntry(type,id='guide'){
   const bug=TYPES[type];
@@ -61,7 +63,7 @@ function guideEntry(type,id='guide'){
 }
 function reserveBlockReason(s,type){
   if(!s.reserves[s.turn][type])return 'All tiles of this type have already been placed.';
-  if(type!=='Q'&&s.turns[s.turn]>=3&&s.reserves[s.turn].Q)return 'Your Queen must be placed this turn.';
+  if(type!==QUEEN&&s.turns[s.turn]>=3&&s.reserves[s.turn][QUEEN])return 'Your Queen must be placed this turn.';
   if(!placements(s).length)return 'No empty hex touches only your colony.';
   return null;
 }
@@ -162,7 +164,7 @@ function drawBoard(){
     const carrySource=selection?.kind==='carry'&&!selection.from&&carryActions(state,selection.via).some(a=>a.from===k);
     const t=stack.at(-1),css=`${t.owner?'dark':''} ${selection?.from===k||selection?.via===k?'selected':''} ${state.last?.to===k?'last':''} ${targets.has(k)||carrySource?'target':''}`;
     const stunned=t.id===state.stunnedId;
-    html+=`<button class="hex ${css}" data-hex="${k}" style="${position(k)}--bug:${TYPES[t.type].color}" aria-label="${esc(state.names[t.owner])} ${TYPES[t.type].name} at ${k}${stack.length>1?', stack of '+stack.length:''}${stunned?', stunned':''}">${speciesSVG}${glowSVG}<span class="tile-letter">${t.type}</span><span class="bug-art" ${lightAttribute(t.type,t.id)} style="background-image:url('${artSource(t.type,t.id)}')"></span>${last?.from===k?trailSVG:''}${last?.via===k?carryMark:''}${stunned?`<span class="stun-badge" title="Stunned for this turn">${stunSVG}</span>`:''}${targets.has(k)||carrySource?legalSVG:''}</button>`;
+    html+=`<button class="hex ${css}" data-hex="${k}" style="${position(k)}--bug:${TYPES[t.type].color}" aria-label="${esc(state.names[t.owner])} ${TYPES[t.type].name} at ${k}${stack.length>1?', stack of '+stack.length:''}${stunned?', stunned':''}">${speciesSVG}${glowSVG}<span class="tile-letter">${TYPES[t.type].letter}</span><span class="bug-art" ${lightAttribute(t.type,t.id)} style="background-image:url('${artSource(t.type,t.id)}')"></span>${last?.from===k?trailSVG:''}${last?.via===k?carryMark:''}${stunned?`<span class="stun-badge" title="Stunned for this turn">${stunSVG}</span>`:''}${targets.has(k)||carrySource?legalSVG:''}</button>`;
     if(stack.length>1)html+=`<span class="stack-badge-anchor" style="${position(k)}"><button type="button" class="stack-count" data-inspect-stack="${k}" aria-label="Inspect stack of ${stack.length} at ${k}" aria-controls="stack-preview" aria-expanded="${inspectedStack===k}">×${stack.length}</button></span>`;
   }
   board.innerHTML=html;$('first-hint').hidden=state.ply!==0;renderPreviews();
@@ -181,8 +183,8 @@ function fit(){
 function renderPlayers(){
   $('players').innerHTML=state.names.map((name,i)=>{
     const empty=room.phase==='lobby'&&room.mode==='online'&&!room.seated[i],count=Object.values(state.reserves[i]).reduce((a,b)=>a+b,0),p=pressure(state,i);
-    const enclosure=`<span class="queen-info ${p>=5?'danger':p>=4?'caution':''}" aria-label="Queen surrounded ${p} of 6"><span>${state.reserves[i].Q?'Queen in reserve':'Queen surrounded'}</span><span class="queen-hexes" style="--opponent:${i?'#e8efd6':'#24442e'}">${Array.from({length:6},(_,j)=>surroundSVG(j<p)).join('')}</span></span>`;
-    const details=room.phase==='game'?`${tileCount(state)-count} in hive · ${count} in reserve<br>${enclosure}`:empty?'Waiting for a friend':i===room.host?'Table host':room.mode==='bot'?'Practice opponent':room.mode==='hotseat'?'On this screen':'Ready to play';
+    const enclosure=`<span class="queen-info ${p>=5?'danger':p>=4?'caution':''}" aria-label="Queen surrounded ${p} of 6"><span>${state.reserves[i][QUEEN]?'Queen in reserve':'Queen surrounded'}</span><span class="queen-hexes" style="--opponent:${i?'#e8efd6':'#24442e'}">${Array.from({length:6},(_,j)=>surroundSVG(j<p)).join('')}</span></span>`;
+    const details=room.phase==='game'?`${tileCount(state)-count} in hive · ${count} in reserve<br>${enclosure}`:empty?'Waiting for a friend':i===room.host?'Table host':room.mode==='bot'?`${levelNames[room.botLevel]} bot`:room.mode==='hotseat'?'On this screen':'Ready to play';
     const own=room.mode==='hotseat'?i===state.turn:i===room.you;
     const timed=room.phase==='game'&&room.mode==='online'&&room.deadline&&state.result===null&&state.turn===i;
     return `<article class="player ${i?'dark':''} ${empty?'empty':''} ${room.phase==='game'&&state.result===null&&state.turn===i?'active':''}"><strong>${i===room.host?hostGem:room.mode==='bot'?BotIcon:''}<span class="${own&&!empty?'own-name':''}" ${own&&!empty?'aria-label="Your colony"':''}>${esc(empty?'Empty seat':name)}</span></strong>${timed?'<progress id="turn-progress" class="turn-progress" max="1" value="1" aria-label="Turn time remaining"></progress>':''}<small>${details}</small></article>`;
@@ -195,7 +197,7 @@ function render(){
   for(const id of ['copy','timer-toggle','undo-toggle','scoreboard-toggle','leave-room'])$(id).hidden=!has;
   $('log-toggle').hidden=!game;$('mode-label').hidden=!has;
   if(!has){hoveredRule=null;hoveredStack=null;renderPreviews();updateClocks();updateHeaderLayout();return;}
-  $('mode-label').textContent=({online:'Online play',hotseat:'Hot-seat play',bot:'Local game'})[room.mode];
+  $('mode-label').textContent=({online:'Online play',hotseat:'Hot-seat play',bot:'Bot game'})[room.mode];
   $('table-code').textContent='Table '+room.code;
   $('turn-number').textContent=game?`Turn ${state.ply+1} · Copy code`:'Lobby · Copy code';
   $('lobby').hidden=game;$('game').hidden=!game;renderPlayers();
@@ -205,9 +207,11 @@ function render(){
   if($('timer-toggle').hidden){$('timer-panel').hidden=true;$('timer-toggle').setAttribute('aria-expanded','false');}
   if($('undo-toggle').hidden){$('undo-panel').hidden=true;$('undo-toggle').setAttribute('aria-expanded','false');}
   document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('chosen',b.dataset.mode===room.mode);b.setAttribute('aria-pressed',String(b.dataset.mode===room.mode));b.disabled=!host||busy;});
+  $('bot-level').hidden=room.mode!=='bot';
+  document.querySelectorAll('[data-level]').forEach(b=>{const chosen=b.dataset.level===room.botLevel;b.classList.toggle('chosen',chosen);b.setAttribute('aria-pressed',String(chosen));b.disabled=!host||busy;});
   $('second-name').hidden=room.mode!=='hotseat';$('other-name').disabled=!host;
   if(document.activeElement!==$('other-name')&&room.mode==='hotseat')$('other-name').value=state.names[1-room.host];
-  $('lobby-summary').textContent=room.mode==='online'?`${room.seated.filter(Boolean).length}/2 players seated. Share the table code to invite a friend.`:room.mode==='hotseat'?'Two colonies, one screen. Take turns placing and moving your bugs.':`A quiet practice game against ${state.names[1-room.host]}.`;
+  $('lobby-summary').textContent=room.mode==='online'?`${room.seated.filter(Boolean).length}/2 players seated. Share the table code to invite a friend.`:room.mode==='hotseat'?'Two colonies, one screen. Take turns placing and moving your bugs.':`A practice game against ${state.names[1-room.host]}, the ${levelNames[room.botLevel].toLowerCase()} bot.`;
   $('lobby-timer').hidden=room.mode!=='online';
   $('lobby-timer').textContent=room.timer?`Turn timer: ${room.timer} seconds`:'No turn timer. Take your time.';
   $('start').hidden=!host;$('waiting-host').hidden=host;
@@ -222,15 +226,15 @@ function render(){
   $('scores').innerHTML=state.names.map((n,i)=>`<li><span>${i===room.host?hostGem:room.mode==='bot'?BotIcon:''}${esc(n)}</span><strong>${room.wins[i]} ${room.wins[i]===1?'win':'wins'}</strong></li>`).join('');
   $('log').innerHTML=state.log.length?state.log.map((line,i)=>`<li><span class="log-seq">${i+1}.</span>${esc(line)}</li>`).join(''):'<li>No moves yet.</li>';
   if(!game){renderLineup(room.expansions);updateClocks();updateHeaderLayout();return;}
-  const ended=state.result!==null,p=state.turn,forced=state.turns[p]>=3&&state.reserves[p].Q;
+  const ended=state.result!==null,p=state.turn,forced=state.turns[p]>=3&&state.reserves[p][QUEEN];
   $('turn-title').textContent=ended?(state.result==='draw'?'A draw.':`${state.names[state.result]} wins!`):room.mode==='bot'&&p!==room.host?`${state.names[p]} is thinking…`:`${state.names[p]}’s turn`;
-  $('turn-hint').textContent=ended?'The result has been added to the table scoreboard.':forced?'Your fourth turn: place your queen.':state.reserves[p].Q?'Place a bug. Your queen must arrive by your fourth turn.':'Place a bug from your reserve, or select one in the hive to move.';
+  $('turn-hint').textContent=ended?'The result has been added to the table scoreboard.':forced?'Your fourth turn: place your queen.':state.reserves[p][QUEEN]?'Place a bug. Your queen must arrive by your fourth turn.':'Place a bug from your reserve, or select one in the hive to move.';
   const reserveOwner=room.mode==='hotseat'?p:room.you,legal=canPlay()?actions(state):[];
   $('reserve-title').textContent=room.mode==='hotseat'?`${state.names[p]}’s reserve`:'Your reserve';
   $('reserve-count').textContent=`${Object.values(state.reserves[reserveOwner]).reduce((a,b)=>a+b,0)} TILES LEFT`;
   $('tray').innerHTML=Object.entries(TYPES).filter(([k])=>!EXPANSIONS.includes(k)||state.expansions.includes(k)).map(([k,t])=>{
     const blocked=!legal.some(a=>a.bug===k),selected=selection?.bug===k;
-    return `<button class="reserve-bug ${selected?'selected':''} ${blocked?'placement-blocked':''}" data-bug="${k}" aria-disabled="${!canPlay()}" aria-label="${t.name}, ${state.reserves[reserveOwner][k]} remaining${blocked&&canPlay()?', inspect placement restriction':''}" aria-pressed="${selected}">${reserveStack(k,reserveOwner,state.reserves[reserveOwner][k],selected)}<span class="bug-name">${k==='A'?'Ant':t.name}</span><span class="count">× ${state.reserves[reserveOwner][k]} remaining</span></button>`;
+    return `<button class="reserve-bug ${t.expansion?'expansion-bug':''} ${selected?'selected':''} ${blocked?'placement-blocked':''}" data-bug="${k}" aria-disabled="${!canPlay()}" aria-label="${t.name}, ${state.reserves[reserveOwner][k]} remaining${blocked&&canPlay()?', inspect placement restriction':''}" aria-pressed="${selected}">${reserveStack(k,reserveOwner,state.reserves[reserveOwner][k],selected)}<span class="bug-name">${t.short||t.name}</span><span class="count">× ${state.reserves[reserveOwner][k]} remaining</span></button>`;
   }).join('');
   const selectedType=selection?.bug||((selection?.via||selection?.from)&&top(state,selection.via||selection.from)?.type);
   $('bug-hint').textContent=selectedType?TYPES[selectedType].hint:'Choose a tile to see where it can go.';
@@ -332,6 +336,7 @@ $('join').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(!code)
 $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('join').click();}};
 $('tables').onclick=e=>{const b=e.target.closest('[data-join]');if(b){e.preventDefault();enter(false,b.dataset.join);}};
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>request('settings',{mode:b.dataset.mode,otherName:$('other-name').value}));
+document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>request('settings',{botLevel:b.dataset.level}));
 $('other-name').onchange=()=>request('settings',{otherName:$('other-name').value});
 $('start').onclick=()=>request('start',{otherName:$('other-name').value});
 $('tray').onclick=e=>{
@@ -390,7 +395,7 @@ $('undo-toggle').innerHTML=UndoIcon+'<span class="control-label">Enable or disab
 $('timer-status').innerHTML=ClockIcon+'<small id="timer-status-label"></small>';
 $('undo-status').innerHTML=UndoIcon+'<svg class="cross-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18" stroke="#ba4949" stroke-width="3"/></svg>';
 for(const[mode,icon]of [['online',InternetIcon],['hotseat',HotseatIcon],['bot',BotIcon]])document.querySelector(`[data-mode="${mode}"] .mode-icon`).innerHTML=icon;
-$('rules-picker').innerHTML='<button id="classic-rules"><strong>Classic</strong><small>The original five bug types</small></button>'+EXPANSIONS.map(k=>`<button data-expansion="${k}"><strong>${TYPES[k].name}</strong><small><span>Adds the ${TYPES[k].name}</span><span class="expansion-tile" aria-hidden="true"><span class="hex neutral" style="--bug:${TYPES[k].color}">${speciesSVG}<img src="/art/${k}.svg" alt=""></span></span></small></button>`).join('');
+$('rules-picker').innerHTML='<button id="classic-rules"><strong>Classic</strong><small>The original five bug types</small></button>'+EXPANSIONS.map(k=>`<button data-expansion="${k}"><strong>${TYPES[k].name}</strong><small><span>Adds the ${TYPES[k].name}</span><span class="expansion-tile" aria-hidden="true"><span class="hex neutral" style="--bug:${TYPES[k].color}">${speciesSVG}<img src="${TYPES[k].art}" alt=""></span></span></small></button>`).join('');
 $('classic-rules').onclick=()=>request('settings',{expansions:[]});
 for(const b of document.querySelectorAll('[data-expansion]'))b.onclick=()=>{const key=b.dataset.expansion,next=room.expansions.includes(key)?room.expansions.filter(k=>k!==key):[...room.expansions,key];request('settings',{expansions:next});};
 $('bug-guide').innerHTML=Object.keys(TYPES).map(k=>guideEntry(k)).join('');

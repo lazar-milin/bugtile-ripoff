@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTable,tableView,joinTable,configure,startTable,moveTable,undoTable,rematchTable,leaveTable,tickTable,tickTables} from '../table.mjs';
-const opening={type:'place',bug:'Q',to:'0,0'};
+import {TYPES} from '../public/engine.js';
+const [Q,A,B,G,F,M,L,P]=Object.keys(TYPES);
+const opening={type:'place',bug:Q,to:'0,0'};
 function local(mode='hotseat'){const r=createTable('TEST','host','Fern',0);configure(r,0,{mode},0);startTable(r,0,{},0);return r;}
 test('Only the host chooses mode, timer, and starts',()=>{const r=createTable('TEST','host','Fern',0);assert.throws(()=>configure(r,1,{timer:30}));configure(r,0,{timer:60});assert.equal(r.timer,60);assert.throws(()=>startTable(r,0));joinTable(r,'guest','Moss');assert.throws(()=>configure(r,0,{mode:'bot'}));startTable(r,0,{},100);assert.equal(r.deadline,60100);assert.throws(()=>configure(r,0,{timer:30}));});
 test('Undo reverts exactly one move, expires at two seconds, and cannot repeat',()=>{const r=local();moveTable(r,0,opening,r.version,100);assert.equal(r.undo.until,2100);undoTable(r,0,2099);assert.equal(r.state.ply,0);assert.throws(()=>undoTable(r,0,2099));moveTable(r,0,opening,r.version,3000);assert.throws(()=>undoTable(r,0,5000));});
@@ -29,8 +31,8 @@ test('Undo preserves an already expired deadline for the next automatic move',()
 test('Leaving transfers host, ends unfinished games, and closes empty tables',()=>{const r=createTable('TEST','host','Fern',0);joinTable(r,'guest','Moss',0);startTable(r,0,{},0);moveTable(r,0,opening,r.version,10);assert.equal(leaveTable(r,0,20),true);assert.equal(r.host,1);assert.equal(r.phase,'lobby');assert.equal(r.state.ply,0);assert.equal(r.undo,null);assert.equal(leaveTable(r,1,30),false);});
 test('Rematch keeps wins, resets the board, and requires both online players',()=>{const r=createTable('TEST','host','Fern',0);joinTable(r,'guest','Moss',0);startTable(r,0,{},0);r.state.result=0;r.wins=[1,0];rematchTable(r,0,10);assert.equal(r.state.result,0);rematchTable(r,0,11);assert.equal(r.round,1);rematchTable(r,1,20);assert.equal(r.state.result,null);assert.equal(r.round,2);assert.deepEqual(r.wins,[1,0]);});
 test('A completed game records one win; undo reverses that result',()=>{
-  const r=local();r.state.turns=[4,4];r.state.reserves[0].Q=0;r.state.reserves[1].Q=0;
-  for(const[k,type,owner=0]of [['0,0','Q',1],['1,0','Q'],['1,-1','A'],['0,-1','A'],['-1,0','A'],['-1,1','A'],['1,1','B'],['0,2','A'],['0,3','G']])r.state.board[k]=[{type,owner,id:k}];
+  const r=local();r.state.turns=[4,4];r.state.reserves[0][Q]=0;r.state.reserves[1][Q]=0;
+  for(const[k,type,owner=0]of [['0,0',Q,1],['1,0',Q],['1,-1',A],['0,-1',A],['-1,0',A],['-1,1',A],['1,1',B],['0,2',A],['0,3',G]])r.state.board[k]=[{type,owner,id:k}];
   moveTable(r,0,{type:'move',from:'0,3',to:'0,1'},r.version,100);assert.equal(r.state.result,0);assert.deepEqual(r.wins,[1,0]);tickTable(r,500);assert.deepEqual(r.wins,[1,0]);undoTable(r,0,1000);assert.equal(r.state.result,null);assert.deepEqual(r.wins,[0,0]);
 });
 test('Re-selecting Online play preserves the seated guest name',()=>{const r=createTable('TEST','host','Fern',0);joinTable(r,'guest','Moss',0);configure(r,0,{mode:'online'},0);assert.equal(r.state.names[1],'Moss');});

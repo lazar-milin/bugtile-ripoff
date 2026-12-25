@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initial,actions,apply,advance,connected,pressure,TYPES,QUEEN,EXPANSIONS} from '../public/engine.js';
+import {bot,evaluate,LEVELS} from '../bot.mjs';
+import {createTable,configure,startTable,moveTable,tableView,tickTable,joinTable} from '../table.mjs';
+const [Q,A,B,G]=Object.keys(TYPES);
+// Tests give every move a short time limit so the suite stays quick; the levels keep their own in play.
+const quick={budget:15};
+function fixture(entries,turn=0){const s=initial();s.turn=turn;s.turns=[4,4];s.reserves[0][Q]=0;s.reserves[1][Q]=0;for(const[k,type,owner=0]of entries)s.board[k]=[{type,owner,id:k}];return s;}
+
+test('Tile types use neutral ids, and the type table alone names them',()=>{
+  assert.deepEqual(Object.keys(TYPES),[1,2,3,4,5,6,7,8].map(n=>`id_bug_${n}`));
+  assert.equal(QUEEN,'id_bug_1');assert.equal(TYPES[QUEEN].name,'Queen bee');
+  assert.deepEqual(EXPANSIONS.map(k=>TYPES[k].name),['Mosquito','Ladybug','Pillbug']);
+  for(const type of Object.values(TYPES)){assert.match(type.letter,/^[A-Z]$/);assert.match(type.art,/^\/art\/.+\.svg$/);assert(['step','run','climb','jump','three','over','copy'].includes(type.moves));}
+  const s=apply(initial(),{type:'place',bug:A,to:'0,0'});
+  assert.equal(s.board['0,0'][0].type,'id_bug_2');assert.equal(s.board['0,0'][0].id,'0-id_bug_2-1');assert.match(s.log[0],/places soldier ant/);
+});
+test('There are three bot levels and every one plays whole legal games',()=>{
+  assert.deepEqual(LEVELS,['easy','medium','hard']);
+  for(const level of LEVELS)for(const expansions of [[],EXPANSIONS]){
+    let s=initial(undefined,expansions);
+    for(let i=0;i<40&&s.result===null;i++){
+      s=apply(s,bot(s,level,quick));assert(connected(s.board));
+      // The game ends exactly when a queen is surrounded or a position comes up for the third time.
+      const surrounded=[0,1].map(p=>pressure(s,p)===6);
+      if(s.result===null)assert.deepEqual(surrounded,[false,false]);
+      else if(s.result!=='draw')assert(surrounded[1-s.result]);
+    }
+    assert(s.ply>=20||s.result!==null,`${level} stopped early`);
+  }
+});
+test('Every bot level takes a win that is one move away',()=>{
+  const s=fixture([['0,0',Q,1],['1,0',Q],['1,-1',A],['0,-1',A],['-1,0',A],['-1,1',A],['1,1',B],['0,2',A],['0,3',G]]);
+  for(const level of LEVELS)assert.equal(apply(s,bot(s,level,quick)).result,0,level);
+});
+test('Every bot level stops a loss that is one move away',()=>{
+  // Seat 1 threatens to jump its grasshopper into the last free hex beside seat 0's queen. Placing a new bug
+  // does nothing about that; stepping the beetle off the queen's side does.
+  const s=fixture([['0,0',Q],['1,0',B],['1,-1',A,1],['0,-1',A,1],['-1,0',A,1],['-1,1',B,1],['-1,2',Q,1],['0,2',G,1],['0,3',G,1]]);
+  const losesNext=n=>actions(n).some(a=>advance(n,a).result===1);
+  assert(connected(s.board));
+  assert(losesNext(advance(s,{type:'place',bug:A,to:'2,0'})),'fixture: the threat is real');
+  assert(!losesNext(advance(s,{type:'move',from:'1,0',to:'2,-1'})),'fixture: the beetle step holds');
+  for(const level of LEVELS)assert(!losesNext(apply(s,bot(s,level,quick))),`${level} left a win in one`);
+});
+test('The first bug a bot brings out is neither its queen nor an ant',()=>{
+  for(const level of LEVELS)for(let i=0;i<6;i++){
+    const first=bot(initial(),level,quick);assert.equal(first.type,'place');assert(first.bug!==Q&&first.bug!==A);
+    const reply=bot(apply(initial(),{type:'place',bug:Q,to:'0,0'}),level,quick);assert(reply.bug!==Q&&reply.bug!==A);
+  }
+});
+test('A bot answers at once when its time is already up, and the same draw gives the same move',()=>{
+  let s=initial();for(let i=0;i<9;i++)s=apply(s,bot(s,'easy',quick));
+  let time=0;
+  for(const level of LEVELS){const late=bot(s,level,{now:()=>time+=1000,budget:1});assert(actions(s).some(a=>JSON.stringify(a)===JSON.stringify(late)),level);}
+  const fixed={random:()=>.37,budget:60000};
+  assert.deepEqual(bot(s,'easy',fixed),bot(s,'easy',fixed));
+});
+test('A position is worth to one player what it costs the other',()=>{
+  let s=initial(undefined,EXPANSIONS);
+  for(let i=0;i<24&&s.result===null;i++){s=apply(s,bot(s,'easy',quick));assert(Math.abs(evaluate(s,0)+evaluate(s,1))<1e-9);}
+});
+test('The host picks the bot level in the lobby and the table plays at it',()=>{
+  const r=createTable('TEST','host','Fern',0);
+  assert.equal(tableView(r,'host').botLevel,'medium');
+  assert.throws(()=>configure(r,0,{botLevel:'impossible'}),/easy, medium, or hard/);
+  assert.throws(()=>configure(r,1,{botLevel:'hard'}),/Only the host/);
+  configure(r,0,{mode:'bot',botLevel:'hard'},0);assert.equal(tableView(r,'host').botLevel,'hard');
+  configure(r,0,{botLevel:'easy'},0);startTable(r,0,{},0);
+  assert.throws(()=>configure(r,0,{botLevel:'hard'}),/lobby/);
+  moveTable(r,0,{type:'place',bug:G,to:'0,0'},r.version,100);tickTable(r,2300);
+  assert.equal(r.state.ply,2);assert.match(r.state.log[1],/ · bot$/);assert.equal(r.botLevel,'easy');
+  const online=createTable('NET','host','Fern',0);joinTable(online,'guest','Moss',0);
+  configure(online,0,{botLevel:'hard'},0);assert.equal(online.mode,'online');
+});

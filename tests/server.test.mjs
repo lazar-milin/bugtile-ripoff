@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {server,config} from '../server.mjs';
+import {QUEEN as Q} from '../public/engine.js';
 async function open(){
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
   const call=async(path,data,token)=>{const r=await fetch(base+'/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data?{body:JSON.stringify(data)}:{})});return {status:r.status,body:await r.json()};};
@@ -55,7 +56,7 @@ test('State requests wait for the next change, and closing the table answers wai
     const host=(await call('create',{name:'Fern'})).body,code=host.code,guest=(await call('join',{code,name:'Moss'})).body;
     const started=(await call('start',{code},host.token)).body,since=v=>`state?code=${code}&since=${v}`;
     const waiting=call(since(started.version),null,guest.token);await pause(100);
-    await call('move',{code,version:started.version,action:{type:'place',bug:'Q',to:'0,0'}},host.token);
+    await call('move',{code,version:started.version,action:{type:'place',bug:Q,to:'0,0'}},host.token);
     const next=(await waiting).body;assert.equal(next.state.ply,1);assert(!('repetitions' in next.state));
     const t=Date.now();assert.equal((await call(since(started.version),null,guest.token)).body.version,next.version);assert(Date.now()-t<500);
     config.longPollMs=100;assert.equal((await call(since(next.version),null,guest.token)).body.version,next.version);config.longPollMs=3000;
@@ -70,7 +71,7 @@ test('A bot reply wakes a waiting state request',async()=>{
   try{
     const host=(await call('create',{})).body,code=host.code;await call('settings',{code,mode:'bot',undoEnabled:false},host.token);
     const started=(await call('start',{code},host.token)).body;
-    const moved=(await call('move',{code,version:started.version,action:{type:'place',bug:'Q',to:'0,0'}},host.token)).body;
+    const moved=(await call('move',{code,version:started.version,action:{type:'place',bug:Q,to:'0,0'}},host.token)).body;
     const t=Date.now(),next=(await call(`state?code=${code}&since=${moved.version}`,null,host.token)).body;
     assert.equal(next.state.ply,2);assert(Date.now()-t<2000);
   }finally{config.longPollMs=wait;await close();}

@@ -1,14 +1,15 @@
-import {initial, apply, actions, bot, normalizeExpansions} from './public/engine.js';
+import {initial, apply, actions, normalizeExpansions} from './public/engine.js';
+import {bot, LEVELS} from './bot.mjs';
 import {randomName} from './public/names.js';
 
 const clean=(name,fallback)=>String(name||'').trim().slice(0,24)||fallback;
 export function createTable(code,token,name,now=Date.now()) {
-  return {code,tokens:[token,null],host:0,mode:'online',phase:'lobby',state:initial([clean(name,randomName()),'Waiting for a player']),version:0,timer:0,undoEnabled:true,expansions:[],deadline:null,botAt:null,undo:null,wins:[0,0],draws:0,round:1,rematch:[],updated:now};
+  return {code,tokens:[token,null],host:0,mode:'online',phase:'lobby',botLevel:'medium',state:initial([clean(name,randomName()),'Waiting for a player']),version:0,timer:0,undoEnabled:true,expansions:[],deadline:null,botAt:null,undo:null,wins:[0,0],draws:0,round:1,rematch:[],updated:now};
 }
 export function tableView(r,token,now=Date.now()) {
   // repetitions only serves the server's draw check and grows every turn, so clients never receive it.
   const you=r.tokens.indexOf(token),{repetitions,...state}=r.state;
-  return {code:r.code,version:r.version,state,you,host:r.host,mode:r.mode,phase:r.phase,seated:r.tokens.map(Boolean),ready:r.tokens.every(Boolean),timer:r.timer,undoEnabled:r.undoEnabled,expansions:r.expansions,deadline:r.deadline,wins:r.wins,draws:r.draws,round:r.round,rematch:r.rematch,serverNow:now,undoUntil:r.undoEnabled&&r.undo?.actor===you?r.undo.until:null};
+  return {code:r.code,version:r.version,state,you,host:r.host,mode:r.mode,botLevel:r.botLevel,phase:r.phase,seated:r.tokens.map(Boolean),ready:r.tokens.every(Boolean),timer:r.timer,undoEnabled:r.undoEnabled,expansions:r.expansions,deadline:r.deadline,wins:r.wins,draws:r.draws,round:r.round,rematch:r.rematch,serverNow:now,undoUntil:r.undoEnabled&&r.undo?.actor===you?r.undo.until:null};
 }
 function hostOnly(r,you){if(you!==r.host)throw Error('Only the host can change this.');}
 function arm(r,now){
@@ -25,6 +26,7 @@ export function configure(r,you,data,now=Date.now()) {
   if(data.timer!==undefined&&![0,30,60,120].includes(data.timer))throw Error('Choose one of the timer options.');
   if(data.undoEnabled!==undefined&&typeof data.undoEnabled!=='boolean')throw Error('Choose Enable Undo or Disable undo.');
   if(data.expansions!==undefined)normalizeExpansions(data.expansions);
+  if(data.botLevel!==undefined&&!LEVELS.includes(data.botLevel))throw Error('Choose an easy, medium, or hard bot.');
   if(data.mode!==undefined){
     if(!['online','hotseat','bot'].includes(data.mode))throw Error('Unknown game mode.');
     if(data.mode!=='online'&&r.tokens.filter(Boolean).length>1)throw Error('Your friend is seated. Leave Online play selected while they are here.');
@@ -34,6 +36,7 @@ export function configure(r,you,data,now=Date.now()) {
   if(data.otherName!==undefined&&r.mode==='hotseat')r.state.names[1-r.host]=clean(data.otherName,r.state.names[1-r.host]);
   if(data.timer!==undefined)r.timer=data.timer;
   if(data.undoEnabled!==undefined)r.undoEnabled=data.undoEnabled;
+  if(data.botLevel!==undefined)r.botLevel=data.botLevel;
   if(data.expansions!==undefined){r.expansions=normalizeExpansions(data.expansions);r.state=initial(r.state.names,r.expansions);}
   r.version++;r.updated=now;
 }
@@ -73,7 +76,7 @@ export function leaveTable(r,you,now=Date.now()) {
 }
 export function tickTable(r,now=Date.now()) {
   if(r.phase!=='game'||r.state.result!==null)return;
-  if(r.botAt&&now>=r.botAt){const a=bot(r.state);moveTable(r,1-r.host,a,r.version,now,true);}
+  if(r.botAt&&now>=r.botAt){const a=bot(r.state,r.botLevel);moveTable(r,1-r.host,a,r.version,now,true);}
   else if(r.deadline&&now>=r.deadline){const legal=actions(r.state);moveTable(r,r.state.turn,legal[Math.floor(Math.random()*legal.length)],r.version,now,true);}
 }
 // Advances every table and expires idle ones: unstarted lobbies after ten minutes, games after a day.
